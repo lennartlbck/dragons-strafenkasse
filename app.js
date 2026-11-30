@@ -168,6 +168,7 @@ function renderTabs(){
   $('#tabs').innerHTML=tabs.map(([k,l])=>{const d=dt.has(k);return `<button data-act="tab" data-k="${k}" ${k===cur?'aria-current="page"':''}${d?` aria-label="${l}, etwas neu"`:''}>${ICONS[k]}${d?'<i class="tdot" aria-hidden="true"></i>':''}${l}</button>`}).join('');
 }
 function statusBanner(){if(S.refreshing&&S.stale)return `<div class="banner">Keine Verbindung – du siehst den zuletzt geladenen Stand.</div>`;return (S.refreshing&&S.status!=='nodb'?`<div class="syncnote" role="status">Wird aktualisiert …</div>`:'')+statusBanner2()}
+function assiBanner(){return assiOn()?`<div class="banner assi big">🚨 Assi-Wochen du Arschloch!!</div>`:''}
 function statusBanner2(){
   if(S.status==='nodb')return `<div class="banner">Die Kasse ist gerade nicht erreichbar. Prüfe deine Internetverbindung und lade die Seite neu.</div>`;
   if(S.stale)return `<div class="banner">Die Daten sind gerade nicht erreichbar. Was du siehst, ist eventuell nicht aktuell.</div>`;
@@ -184,11 +185,11 @@ function render(){
   const v=$('#view');
   if(S.tab==='erfassen'){
     if(!$('#finelist')){v.innerHTML=`<h1 class="ltitle">Eintragen</h1><div id="anz"></div><div id="bn"></div><label class="search">${I('search')}<input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Strafe suchen" value="${esc(S.q)}" aria-label="Strafe suchen"></label><div id="finelist"></div>`}
-    $('#anz').innerHTML=anzeigenBlock();$('#bn').innerHTML=statusBanner();
+    $('#anz').innerHTML=anzeigenBlock();$('#bn').innerHTML=statusBanner()+assiBanner();
     $('#finelist').innerHTML=fineList();
   } else{const sx=v.querySelector('.tablewrap')?.scrollLeft||0;
     const title=(S.tab==='rechnungen'?`<button class="chipbtn" data-act="tab" data-k="uebersicht">${I('chevL')}Übersicht</button>`:'')+`<h1 class="ltitle">${TITLES[S.tab]}</h1>`;
-    const html=(S.tab==='uebersicht'?`<div class="ltrow">${title}<button class="iconbtn round menubtn" data-act="openMenu" aria-label="Menü: Döner, Fußball, Kabinenfest, Trikots und Benachrichtigungen" aria-haspopup="dialog">${I('menu')}${[...(S.dots||[])].some(k=>k.startsWith('m:'))?'<i class="tdot" aria-hidden="true"></i>':''}</button></div>`:title)+(S.tab==='kalender'?'':statusBanner())+(S.tab==='uebersicht'?zahltagBanner():'')+(S.tab==='uebersicht'?uebersichtAll():S.tab==='rechnungen'?rechnungen():S.tab==='kalender'?kalender():verwalten());
+    const html=(S.tab==='uebersicht'?`<div class="ltrow">${title}<button class="iconbtn round menubtn" data-act="openMenu" aria-label="Menü: Döner, Fußball, Kabinenfest, Trikots und Benachrichtigungen" aria-haspopup="dialog">${I('menu')}${[...(S.dots||[])].some(k=>k.startsWith('m:'))?'<i class="tdot" aria-hidden="true"></i>':''}</button></div>`:title)+(S.tab==='kalender'?'':statusBanner()+assiBanner())+(S.tab==='uebersicht'?zahltagBanner():'')+(S.tab==='uebersicht'?uebersichtAll():S.tab==='rechnungen'?rechnungen():S.tab==='kalender'?kalender():verwalten());
     // nur neu aufbauen, wenn sich wirklich etwas geändert hat (sonst ruckelt die Seite bei jeder Server-Meldung)
     if(v.__html!==html||!v.__node||v.firstElementChild!==v.__node){v.innerHTML=html;v.__html=html;v.__node=v.firstElementChild;const tw=v.querySelector('.tablewrap');if(tw)tw.scrollLeft=sx}}
   if(S.sheet)renderSheet(true);
@@ -326,6 +327,7 @@ function kwCard(){
   return `<div class="kwcard"><div><b>Kassenwart</b> <span>${open?`Zahltag läuft bis ${esc(dtDE(zt().endsAt))}.`:'Starte den Zahltag – er schließt sich nach genau 7 Tagen von selbst.'}</span></div>
     ${open?`<button class="btn danger" data-act="endZahltag">${S.confirmEnd?'Wirklich beenden? (ohne Strafen)':'Zahltag vorzeitig beenden'}</button>`
     :`<button class="btn primary" data-act="startZahltag" ${ready&&S.canWrite===true?'':'disabled'}>Zahltag starten (7 Tage)</button>`}
+    <button class="btn block${assiOn()?' danger':''}" data-act="assiToggle">${S.confirmAssi?(assiOn()?'Wirklich beenden?':'Wirklich einschalten? Alle Strafen kosten doppelt'):(assiOn()?ASSI+' beenden':ASSI+' einschalten')}</button>
     ${zl.length?`<button class="btn block" data-act="openZR" data-id="${esc(zl[0].runId||zl[0].id)}">${open?'Zwischenstand ansehen':'Rückblick auf den letzten Zahltag'}</button>`:''}</div>`;
 }
 function meLine(){
@@ -425,7 +427,7 @@ function anzViewSheet(s){const a=(S.anzeigen||[]).find(x=>x.id===s.id);if(!a)ret
   const p=pById(a.playerId),by=pById(a.by),kw=S.canWrite===true,open=(a.status||'neu')==='neu';
   return{head:`<h2>${esc((p?p.name:'Unbekannt')+': '+(a.title||''))}</h2><p>${esc('Angezeigt von '+(by?by.name:'?')+' am '+dDE(String(a.createdAt).slice(0,10)))}</p>`,
     body:(a.qty?`<div class="row" style="margin-bottom:12px"><div class="m"><b>${esc(a.unit||'Menge')}</b></div><div class="r"><strong class="num" style="font-size:22px">${esc(a.qty)}</strong></div></div>`:'')+(a.nr?`<div class="row" style="margin-bottom:12px"><div class="m"><b>Gesuchte Nummer</b></div><div class="r"><strong class="num" style="font-size:22px">#${esc(a.nr)}</strong></div></div>`:'')+(a.path?`<img class="rbig" data-bucket="anzeigen" data-path="${esc(a.path)}" alt="Foto zur Anzeige">`:'<p class="note">Kein Foto.</p>')+(a.note?`<p style="margin:12px 4px 0">${esc(a.note)}</p>`:'')
-      +(kw&&open?`<div class="field" style="margin-top:14px"><label for="ana">Betrag (€)</label><input id="ana" inputmode="decimal" value="${esc(String(a.amount||0).replace('.',','))}"></div>`:`<p class="note" style="margin-top:12px">${open?'Wartet auf den Kassenwart.':a.status==='ok'?'Strafe eingetragen.':'Abgelehnt.'}</p>`),
+      +(kw&&open?`<div class="field" style="margin-top:14px"><label for="ana">Betrag (€)</label><input id="ana" inputmode="decimal" value="${esc(String(r2((a.amount||0)*(assiFine(S.fines.find(x=>x.id===a.fineId))?2:1))).replace('.',','))}"></div>${assiFine(S.fines.find(x=>x.id===a.fineId))?`<p class="note">${ASSI} – Betrag ist schon verdoppelt.</p>`:''}`:`<p class="note" style="margin-top:12px">${open?'Wartet auf den Kassenwart.':a.status==='ok'?'Strafe eingetragen.':'Abgelehnt.'}</p>`),
     foot:kw&&open?`<div class="split"><button class="btn danger" data-act="anzNo" data-id="${esc(a.id)}">${S.confirmDel==='an'+a.id?'Wirklich ablehnen?':'Ablehnen'}</button><button class="btn primary" id="anok" data-act="anzOk" data-id="${esc(a.id)}">Strafe eintragen</button></div>`
       :(open&&a.uid===S.uid?`<button class="btn danger" data-act="anzDel" data-id="${esc(a.id)}">${S.confirmDel==='ad'+a.id?'Wirklich zurückziehen?':'Anzeige zurückziehen'}</button>`:'')}}
 async function anzSave(el){const s=S.sheet,pids=(s.pids||[]).filter(pById),f=S.fines.find(x=>x.id===s.fid);
@@ -444,7 +446,7 @@ async function anzSave(el){const s=S.sheet,pids=(s.pids||[]).filter(pById),f=S.f
 // Kassenwart: Strafe aus der Anzeige eintragen (wie beim normalen Eintragen) und die Anzeige als erledigt markieren
 async function anzOk(el,a){const f=S.fines.find(x=>x.id===a.fineId)||{},amount=Math.round(num($('#ana').value)*100)/100,by=pById(a.by),now=new Date().toISOString(),eid='anz-'+a.id;
   if(!(amount>=0)){toast('Bitte einen Betrag eingeben');return}el.disabled=true;
-  try{await S.db.doc('entries/'+eid).set({playerId:a.playerId,fineId:a.fineId||null,title:a.title,amount,qty:a.qty??null,unit:a.qty?a.unit||null:null,col:f.col||COL_BY_FINE[a.fineId]||'strafen',spieltag:false,kabinenfest:!!f.kabinenfest,kfDone:false,
+  try{await S.db.doc('entries/'+eid).set({playerId:a.playerId,fineId:a.fineId||null,title:a.title,amount,qty:a.qty??null,unit:a.qty?a.unit||null:null,col:f.col||COL_BY_FINE[a.fineId]||'strafen',spieltag:false,...(assiFine(f)?{assi:true}:{}),kabinenfest:!!f.kabinenfest,kfDone:false,
       note:'Anzeige von '+(by?by.name:'?')+(a.nr?' (Nummer '+a.nr+')':'')+(a.note?': '+a.note:''),date:String(a.createdAt).slice(0,10),createdAt:now,createdBy:S.uid||null,paid:false,paidAt:null,anzeige:a.id});
     await S.db.doc('anzeigen/'+a.id).update({status:'ok',entryId:eid,doneAt:now});closeSheet();toast('Strafe eingetragen')}
   catch(e){el.disabled=false;toast(errMsg(e))}}
@@ -631,7 +633,7 @@ function entryRow(e,withPerson,readOnly){
   const p=pById(e.playerId),canW=!readOnly&&S.canWrite===true;
   const meta=[dDE(e.date)];if(e.qty&&e.unit)meta.push(e.qty+' '+e.unit);if(e.note)meta.push(e.note);
   const tags=(e.kabinenfest?(canW?`<button class="chipbtn ${e.kfDone?'on':''}" data-act="kf" data-id="${esc(e.id)}" aria-pressed="${!!e.kfDone}">${e.kfDone?I('check')+'Kabinenfest erledigt':'Kabinenfest offen'}</button>`:`<span class="tag ${e.kfDone?'ok':'kf'}">Kabinenfest${e.kfDone?' erledigt':''}</span>`):'')
-    +(e.reported&&!e.paid?'<span class="tag owe">Zahlung gemeldet</span>':'')+(e.paid&&e.paidVia==='gemeldet'?'<span class="tag">selbst gemeldet</span>':'')+(e.paid&&e.paidVia==='bestaetigt'?'<span class="tag ok">bestätigt</span>':'')+(e.paid&&e.paidVia==='guthaben'?'<span class="tag ok">mit Guthaben bezahlt</span>':'')+(!e.paid&&e.creditUsed>0?`<span class="tag ok">${eur(e.creditUsed)} mit Guthaben verrechnet · noch ${eur(eRest(e))}</span>`:'')+(e.spieltag?'<span class="tag owe">Spieltag ×2</span>':'')+(e.auto?'<span class="tag kf">automatisch</span>':'')+(e.autoFee?'<span class="tag">automatisch</span>':'');
+    +(e.reported&&!e.paid?'<span class="tag owe">Zahlung gemeldet</span>':'')+(e.paid&&e.paidVia==='gemeldet'?'<span class="tag">selbst gemeldet</span>':'')+(e.paid&&e.paidVia==='bestaetigt'?'<span class="tag ok">bestätigt</span>':'')+(e.paid&&e.paidVia==='guthaben'?'<span class="tag ok">mit Guthaben bezahlt</span>':'')+(!e.paid&&e.creditUsed>0?`<span class="tag ok">${eur(e.creditUsed)} mit Guthaben verrechnet · noch ${eur(eRest(e))}</span>`:'')+(e.spieltag?'<span class="tag owe">Spieltag ×2</span>':'')+(e.assi?'<span class="tag owe">Assi-Woche ×2</span>':'')+(e.auto?'<span class="tag kf">automatisch</span>':'')+(e.autoFee?'<span class="tag">automatisch</span>':'');
   const lead=canW?`<button class="tick" data-act="paid" data-id="${esc(e.id)}" aria-pressed="${!!e.paid}" aria-label="${e.paid?'Als offen markieren':'Als bezahlt markieren'}"><span>${ICONS.check}</span></button>`:(withPerson?avatar(p):'');
   const del=canW?(S.confirmDel===e.id?`<button class="iconbtn warn" data-act="del" data-id="${esc(e.id)}">Löschen?</button>`:`<button class="iconbtn" data-act="del" data-id="${esc(e.id)}" aria-label="Eintrag löschen">${I('trash')}</button>`):'';
   const title=withPerson?(p?.name||'Unbekannt'):e.title, sub=(withPerson?e.title+' · ':'')+meta.join(' · ');
@@ -1247,9 +1249,14 @@ function stepBack(){const s=S.sheet;if(!s)return;
   closeSheet()}
 function closeSheet(){if(S.sheet&&S.sheet.preview)URL.revokeObjectURL(S.sheet.preview);S.sheet=null;$('#sheetRoot').innerHTML='';document.body.classList.remove('locked')}
 function baseAmount(s){if(s.touched)return num(s.amount);const f=s.fine;return (f.base||0)+(f.per||0)*(s.qty||0)}
-function fineAmount(s){return baseAmount(s)*(s.spieltag?2:1)}
+function fineAmount(s){return baseAmount(s)*(s.spieltag?2:1)*(assiFine(s.fine)?2:1)}
 const TEAM_ENT=[{id:'team-alt',name:'Team Alt',role:'Mannschaft',team:true},{id:'team-jung',name:'Team Jung',role:'Mannschaft',team:true}];
 const canSpieltag=f=>(f.cat||'')!=='Beiträge & Getränke'&&f.id!=='kf-manual';
+// „Assi-Wochen!!“: Kassenwart schaltet sie in den Einstellungen an/aus; solange sie laufen, kosten alle Katalog-Strafen doppelt
+// (wie beim Spieltag nicht Beiträge & Getränke; freie Beträge bleiben, wie eingetippt). Zusammen mit Spieltag ×4.
+const assiOn=()=>!!(S.settings.assi&&S.settings.assi.on);
+const assiFine=f=>assiOn()&&!!f&&!!f.id&&canSpieltag(f);
+const ASSI='🚨 Assi-Wochen!!';
 function renderSheet(refresh){
   const s=S.sheet,root=$('#sheetRoot');if(!s)return;
   if(refresh&&(s.type==='fine'||s.type==='editFine'||s.type==='editPlayer'||s.type==='bill'||s.type==='settings'||s.type==='editEntry'||s.type==='receipt'||s.type==='anzNew'||s.type==='fbEdit'||s.type==='termin'||s.type==='usualItem'))return; // Formulare nicht unter den Fingern neu bauen
@@ -1266,6 +1273,7 @@ function renderSheet(refresh){
     const f=s.fine;
     head=`<h2>${esc(f.title)}</h2><p>${esc(priceLabel(f))}</p>`;
     body+=feFotoBlock(s);
+    if(assiFine(f))body+=`<div class="banner assi" style="margin-bottom:12px">${ASSI} – diese Strafe kostet doppelt.</div>`;
     body+=f.hint?`<div class="hint" style="margin-bottom:12px">${esc(f.hint)}</div>`:'';
     const allSel=sortedPlayers(false).every(p=>s.sel.has(p.id));
     body+=f.id==='f01'?`<div class="whohead"><h3 class="section-h">Wer?</h3><button class="chipbtn" id="pickall" data-act="pickall">${allSel?'Auswahl aufheben':'Alle auswählen'}</button></div><div class="grid">`:`<h3 class="section-h">Wer?</h3><div class="grid">`;
@@ -1456,7 +1464,7 @@ function monthGroups(pid,list){
 }
 /* ---------- Fußball an der Decke: erst Spieler wählen, dann Treffer pro Spieler ---------- */
 const deckePer=f=>f.per||f.base||1;
-function deckeMult(s){return s.spieltag&&canSpieltag(s.fine)?2:1}
+function deckeMult(s){return (s.spieltag&&canSpieltag(s.fine)?2:1)*(assiFine(s.fine)?2:1)}
 const deckeUnit=f=>f.unit||'Mal';
 function deckeTotal(s){const mult=deckeMult(s);let n=0;for(const pid of s.sel)n+=(s.counts[pid]||0);return n*deckePer(s.fine)*mult}
 function deckeSheet(s){
@@ -1468,7 +1476,7 @@ function deckeSheet(s){
   }
   const ps=sortedPlayers(false).filter(p=>s.sel.has(p.id));
   return{head:`<h2>${esc(f.title)}</h2><p>${esc(COUNT_FLOW[f.id])} pro Spieler · ${eur(deckePer(f))} pro ${esc(deckeUnit(f))}</p>`,
-    body:feFotoBlock(s)+`<div class="rows">`+ps.map(p=>`<div class="row dq">${avatar(p)}<div class="m"><b>${esc(p.name)}${drg(p.id)}</b><i>${p.role==='Spieler'&&p.number!=null?'#'+p.number:esc(p.role||'')}</i></div><div class="stepper"><button data-act="dqty" data-pid="${esc(p.id)}" data-d="-1" aria-label="Weniger ${esc(COUNT_FLOW[f.id])} für ${esc(p.name)}">${I('minus')}</button><input class="dqin" inputmode="numeric" data-pid="${esc(p.id)}" value="${s.counts[p.id]||0}" aria-label="${esc(COUNT_FLOW[f.id])} von ${esc(p.name)}"><button data-act="dqty" data-pid="${esc(p.id)}" data-d="1" aria-label="Mehr ${esc(COUNT_FLOW[f.id])} für ${esc(p.name)}">${I('plus')}</button></div></div>`).join('')+`</div>
+    body:feFotoBlock(s)+(assiFine(f)?`<div class="banner assi" style="margin-bottom:12px">${ASSI} – diese Strafe kostet doppelt.</div>`:'')+`<div class="rows">`+ps.map(p=>`<div class="row dq">${avatar(p)}<div class="m"><b>${esc(p.name)}${drg(p.id)}</b><i>${p.role==='Spieler'&&p.number!=null?'#'+p.number:esc(p.role||'')}</i></div><div class="stepper"><button data-act="dqty" data-pid="${esc(p.id)}" data-d="-1" aria-label="Weniger ${esc(COUNT_FLOW[f.id])} für ${esc(p.name)}">${I('minus')}</button><input class="dqin" inputmode="numeric" data-pid="${esc(p.id)}" value="${s.counts[p.id]||0}" aria-label="${esc(COUNT_FLOW[f.id])} von ${esc(p.name)}"><button data-act="dqty" data-pid="${esc(p.id)}" data-d="1" aria-label="Mehr ${esc(COUNT_FLOW[f.id])} für ${esc(p.name)}">${I('plus')}</button></div></div>`).join('')+`</div>
       <div class="fields"><div class="field"><label for="dt">Datum</label><input id="dt" type="date" value="${esc(s.date)}"></div>
       ${canSpieltag(f)?`<label class="check"><input type="checkbox" id="spt" ${s.spieltag?'checked':''}> Spieltag – Strafe zählt doppelt</label><p class="note" id="sptinfo" style="margin:-6px 4px 0" ${s.spieltag?'':'hidden'}></p>`:''}
       <div class="field"><label for="nt">Notiz (optional)</label><input id="nt" value="${esc(s.note)}" placeholder="z. B. Training Dienstag"></div></div>`,
@@ -1489,7 +1497,7 @@ async function submitDecke(){
   try{
     path=await feUpload(s);
     const refs=await Promise.all(ids.map(pid=>{const n=s.counts[pid],r=col.doc();return r.set({...(path?{path}:{}),playerId:pid,fineId:f.id,col:f.col||COL_BY_FINE[f.id]||'strafen',title:f.title,amount:Math.round(n*per*mult*100)/100,qty:n,unit:deckeUnit(f),
-      spieltag:mult===2,kabinenfest:false,kfDone:false,note:s.note.trim(),date:s.date||today(),createdAt:now,createdBy:S.uid||null,paid:false,paidAt:null}).then(()=>r)}));
+      spieltag:!!(s.spieltag&&canSpieltag(f)),...(assiFine(f)?{assi:true}:{}),kabinenfest:false,kfDone:false,note:s.note.trim(),date:s.date||today(),createdAt:now,createdBy:S.uid||null,paid:false,paidAt:null}).then(()=>r)}));
     closeSheet();
     toast(`${f.title}: ${refs.length===1?esc(pById(ids[0])?.name||''):refs.length+' Spieler'} eingetragen`,async()=>{await Promise.all(refs.map(r=>r.delete()));feDrop(path);toast('Rückgängig gemacht')});
   }catch(e){feDrop(path);s.busy=false;deckeUpdate(s);toast(errMsg(e))}
@@ -1584,7 +1592,7 @@ async function submitFine(){
   try{
     path=await feUpload(s);
     const refs=await Promise.all([...s.sel].map(pid=>{const r=col.doc();return r.set({...(path?{path}:{}),playerId:pid,fineId:f.id||null,title:f.title,amount:String(pid).startsWith('team-')?0:a,qty:f.per?s.qty:null,unit:f.per?(f.unit||'Stück'):null,
-      col:f.id?(f.col||COL_BY_FINE[f.id]||'strafen'):(s.col||'strafen'),spieltag:!!(s.spieltag&&canSpieltag(f)),kabinenfest:!!s.kf,kfDone:false,note:s.note.trim(),date:s.date||today(),createdAt:now,createdBy:S.uid||null,paid:false,paidAt:null}).then(()=>r)}));
+      col:f.id?(f.col||COL_BY_FINE[f.id]||'strafen'):(s.col||'strafen'),spieltag:!!(s.spieltag&&canSpieltag(f)),...(assiFine(f)?{assi:true}:{}),kabinenfest:!!s.kf,kfDone:false,note:s.note.trim(),date:s.date||today(),createdAt:now,createdBy:S.uid||null,paid:false,paidAt:null}).then(()=>r)}));
     const n=refs.length;closeSheet();
     if(s.preview)URL.revokeObjectURL(s.preview);
     toast(`${f.title}: ${n===1?esc(pById([...s.sel][0])?.name||''):n+' Personen'} eingetragen`,async()=>{await Promise.all(refs.map(r=>r.delete()));feDrop(path);toast('Rückgängig gemacht')});
@@ -1691,6 +1699,9 @@ document.addEventListener('click',async ev=>{
       const d={...S.settings,iban:ib||null,owner:$('#sowner').value.trim()||null,paypal:$('#spp').value.trim()||null,doenerPaypal:$('#sdpp').value.trim()||null,payNote:$('#snote').value.trim()||null};
       try{await S.db.doc('settings/kasse').set(d);closeSheet();toast('Gespeichert')}catch(e){toast(errMsg(e))}break}
     case 'linkMe':{try{await S.db.doc('links/'+S.uid).set({playerId:id,at:new Date().toISOString()});toast('Verknüpft – du bist '+(pById(id)?.name||''))}catch(e){toast(errMsg(e))}break}
+    case 'assiToggle':{if(!isKW())break;if(!S.confirmAssi){S.confirmAssi=true;render();clearTimeout(S._ast);S._ast=setTimeout(()=>{S.confirmAssi=false;render()},4000);break}
+      S.confirmAssi=false;const on=!assiOn(),now=new Date().toISOString(),by=pById(myPid())?.name||null;
+      try{await S.db.doc('settings/kasse').set({...S.settings,assi:{on,...(on?{since:now,by}:{since:S.settings.assi?.since||null,endedAt:now})}});toast(on?ASSI+' laufen – alle Strafen kosten doppelt':ASSI+' beendet')}catch(e){toast(errMsg(e))}break}
     case 'kwConfirm':{try{await S.db.doc('settings/kasse').set({...S.settings,kassenwartPlayer:kwPid(),kassenwartUid:id});toast('Kassenwart bestätigt')}catch(e){toast(errMsg(e))}break}
     case 'kwReset':{const d={...S.settings};delete d.kassenwartUid;try{await S.db.doc('settings/kasse').set(d);toast('Kassenwart zurückgesetzt')}catch(e){toast(errMsg(e))}break}
     case 'startZahltag':startZahltag();break;
