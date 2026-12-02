@@ -1437,8 +1437,7 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('strafen', 'strafen', false, 5242880, array['image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public = false, file_size_limit = 5242880, allowed_mime_types = excluded.allowed_mime_types;
 drop policy if exists strafen_foto_read on storage.objects;
-create policy strafen_foto_read on storage.objects for select using (bucket_id = 'strafen' and (public.can_book() or (storage.foldername(name))[1] = auth.uid()::text
-  or exists (select 1 from public.entries e where e.data->>'path' = name and e.data->>'playerId' = public.my_pid())));
+create policy strafen_foto_read on storage.objects for select using (bucket_id = 'strafen' and public.is_member());
 drop policy if exists strafen_foto_ins on storage.objects;
 create policy strafen_foto_ins on storage.objects for insert with check (bucket_id = 'strafen' and (public.can_book() or public.has_role('strafenwart')) and (storage.foldername(name))[1] = auth.uid()::text);
 drop policy if exists strafen_foto_del on storage.objects;

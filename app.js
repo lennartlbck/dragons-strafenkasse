@@ -405,7 +405,7 @@ function anzQtySet(pid,n){const s=S.sheet,f=S.fines.find(x=>x.id===s.fid);if(!f)
 // Anzeige in drei Schritten: Wen? (ein oder mehrere Spieler, auch man selbst; Suche nach Nummer) → Welche Strafe? (ganzer Katalog) → Details mit Foto
 function anzNewSheet(s){const ps=(s.pids||[]).map(pById).filter(Boolean),f=S.fines.find(x=>x.id===s.fid),step=!s.wer||!ps.length?'wer':!f?'was':'details',me=myPid();
   const who=ps.length?`<div class="row" style="margin-bottom:10px">${avatar(ps[0])}<div class="m"><b class="wrapb">${esc(ps.map(p=>p.id===me?p.name+' (du)':p.name).join(', '))}</b><i>${ps.length>1?ps.length+' Personen':ps[0].number!=null?'#'+ps[0].number:''}</i></div><button class="chipbtn" data-act="anzStep" data-k="wer">ändern</button></div>`:'';
-  const foto=`<label class="btn filebtn" for="anfile">${I('camera')}${s.blob?'Anderes Foto wählen':'Foto aufnehmen oder auswählen'}</label><input id="anfile" type="file" accept="image/*" hidden>${s.preview?`<img class="rbig" src="${esc(s.preview)}" alt="Vorschau" ${step==='wer'?'style="max-height:160px;object-fit:cover"':''}>`:''}`;
+  const foto=`${fotoPick('anfile',s.blob)}${s.preview?`<img class="rbig" src="${esc(s.preview)}" alt="Vorschau" ${step==='wer'?'style="max-height:160px;object-fit:cover"':''}>`:''}`;
   if(step==='wer'){const sel=new Set(s.pids||[]);
     return{head:`<h2>Anzeige erstatten</h2><p>Foto hinzufügen und antippen, wen du anzeigst – auch mehrere oder dich selbst</p>`,
     body:`<div class="fields" style="margin-bottom:14px">${foto}</div>
@@ -415,7 +415,7 @@ function anzNewSheet(s){const ps=(s.pids||[]).map(pById).filter(Boolean),f=S.fin
     foot:`<button class="btn primary" data-act="anzWeiter" ${sel.size?'':'disabled'}>${sel.size?`Weiter mit ${sel.size} ${sel.size===1?'Person':'Personen'}`:'Person(en) antippen'}</button>`}}
   if(step==='was'){const fs=anzFines(),groups={};for(const x of fs)(groups[x.cat||'Sonstiges']??=[]).push(x);
     return{head:`<h2>Anzeige erstatten</h2><p>Welche Strafe?</p>`,
-      body:who+`<label class="search" style="margin:0 0 12px">${I('search')}<input id="anq" type="search" autocomplete="off" placeholder="Strafe suchen" aria-label="Strafe suchen"></label><div id="anzfines">`
+      body:who+`<label class="search" style="margin:0 0 12px">${I('search')}<input id="anq" type="search" autocomplete="off" placeholder="Strafe suchen" aria-label="Strafe suchen"></label><div id="anzfines" style="min-height:100dvh">`
         +Object.entries(groups).map(([c,l])=>`<div class="anzg"><h2 class="section-h">${esc(c)}</h2><div class="fines">${l.map(x=>`<button class="fine" data-act="anzFine" data-id="${esc(x.id)}" data-q="${esc((x.title+' '+(x.hint||'')+' '+c).toLowerCase())}"><span class="t"><b>${esc(x.title)}</b>${x.hint?`<i>${esc(x.hint)}</i>`:''}</span><span class="price">${esc(priceLabel(x))}</span>${I('chevR').replace('class="ico"','class="ico chev"')}</button>`).join('')}</div></div>`).join('')+`</div>`,foot:''}}
   return{head:`<h2>Anzeige erstatten</h2><p>Was ist passiert?</p>`,
     body:who+`<div class="row" style="margin-bottom:12px"><div class="m"><b>${esc(f.title)}</b><i>${esc(priceLabel(f))}</i></div><button class="chipbtn" data-act="anzStep" data-k="was">ändern</button></div>
@@ -890,6 +890,11 @@ const PUSH_KINDS=[['strafe','Neue Strafen','Wenn für dich etwas eingetragen wir
 function clearBadge(){try{navigator.clearAppBadge&&navigator.clearAppBadge().catch(()=>{})}catch(e){}try{window.caches&&caches.open('badge').then(c=>c.delete('n')).catch(()=>{})}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')clearBadge()});
 const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isAndroid=()=>/Android/i.test(navigator.userAgent);
+// Android zeigt bei der Bildauswahl oft keine Kamera: dort ein zweites Feld (id+„cam“), das sie direkt öffnet
+function fotoPick(id,has,label='Foto aufnehmen oder auswählen'){
+  const f=(i,t,cam)=>`<label class="btn filebtn" for="${i}">${cam!==false?I('camera'):''}${t}</label><input id="${i}" type="file" accept="image/*"${cam?' capture="environment"':''} hidden>`;
+  return isAndroid()?`<div class="fotozwei">${f(id+'cam',has?'Neu aufnehmen':'Foto aufnehmen',true)}${f(id,has?'Anderes wählen':'Aus Galerie',false)}</div>`:f(id,has?'Anderes Foto wählen':label)}
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const pushSupported=()=>'serviceWorker' in navigator&&!!window.PushManager&&!!window.Notification;
 // Gespeicherter Datenstand auf dem Handy: pro Konto (kc:<uid>:<tabelle>), wird beim Abmelden gelöscht
@@ -1370,7 +1375,7 @@ function renderSheet(refresh){
     foot=`<div class="split"><button class="btn" data-act="editBack">Abbrechen</button><button class="btn primary" data-act="saveEntry">Speichern</button></div>`;
   } else if(s.type==='receipt'){
     head=`<h2>Beleg hochladen</h2><p>Foto von der Rechnung oder Quittung – der Kassenwart trägt sie danach ein</p>`;
-    body=`<div class="fields"><label class="btn filebtn" for="rcfile">${I('camera')}${s.blob?'Anderes Foto wählen':'Foto aufnehmen oder auswählen'}</label><input id="rcfile" type="file" accept="image/*" hidden>
+    body=`<div class="fields">${fotoPick('rcfile',s.blob)}
       ${s.preview?`<img class="rbig" src="${esc(s.preview)}" alt="Vorschau des Belegs">`:''}
       <div class="field"><label for="rcn">Wofür? (optional)</label><input id="rcn" value="${esc(s.note||'')}" placeholder="z. B. Bier für den Heimspieltag"></div>
       <div class="two"><div class="field"><label for="rca">Betrag (€, optional)</label><input id="rca" inputmode="decimal" value="${esc(s.amount||'')}"></div><div class="field"><label for="rcd">Datum</label><input id="rcd" type="date" value="${esc(s.date||today())}"></div></div></div>`;
@@ -1579,7 +1584,7 @@ function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</spa
 function errMsg(e){const c=e&&e.code;if(e&&/schon Strafen bezahlt/.test(String(e.message)))return String(e.message);return c==='invalid_argument'?'Keine Berechtigung zum Speichern.':c==='quota_exceeded'?'Speicher voll – bitte alte Einträge löschen.':'Speichern fehlgeschlagen. Bitte noch einmal versuchen.'}
 // Foto zur Strafe (Kassenwart, Strafenwart): ein Bild für alle ausgewählten Personen, Bucket „strafen“
 const feFotoBlock=s=>S.canWrite===true||S.sw?`<div id="fefoto" class="fields" style="margin-bottom:14px">${feFoto(s)}</div>`:'';
-const feFoto=s=>`<label class="btn filebtn" for="fefile">${I('camera')}${s.blob?'Anderes Foto wählen':'Foto hinzufügen (optional)'}</label><input id="fefile" type="file" accept="image/*" hidden>${s.preview?`<img class="rbig" src="${esc(s.preview)}" alt="Vorschau" style="max-height:200px;object-fit:cover">`:''}`;
+const feFoto=s=>`${fotoPick('fefile',s.blob,'Foto hinzufügen (optional)')}${isAndroid()&&!s.blob?'<p class="note">Das Foto ist optional.</p>':''}${s.preview?`<img class="rbig" src="${esc(s.preview)}" alt="Vorschau" style="max-height:200px;object-fit:cover">`:''}`;
 // Foto löschen, wenn kein Eintrag es mehr braucht
 const fotoFrei=(path,ohne=[])=>{if(path&&!S.entries.some(e=>e.path===path&&!ohne.includes(e.id)))S.sb.storage.from('strafen').remove([path]).catch(()=>{})};
 async function feUpload(s){if(!s.blob)return null;const path=`${S.uid}/${Date.now().toString(36)}${Math.random().toString(36).slice(2,8)}.jpg`;
@@ -1861,7 +1866,7 @@ document.addEventListener('click',async ev=>{
     case 'usualEdit':if(canTermin())toUsual();break;
     case 'kalIcs':{const m=el.dataset.mon,t=weekIcs(m),name=`dragons-kw${kwRange(m).kw}.ics`;if(!t){toast('In dieser Woche ist nichts geplant');break}
       // iPhone: Herunterladen öffnet direkt „Alle hinzufügen“. Android: lieber Teilen (Kalender-App wählbar), sonst Download mit Hinweis.
-      if(/Android/i.test(navigator.userAgent)){const f=new File([t],name,{type:'text/calendar'});
+      if(isAndroid()){const f=new File([t],name,{type:'text/calendar'});
         if(navigator.canShare?.({files:[f]})){navigator.share({files:[f],title:'Dragons · KW '+kwRange(m).kw}).catch(e=>{if(e?.name!=='AbortError')downloadFile(name,t,'text/calendar')});break}
         downloadFile(name,t,'text/calendar');toast('Datei öffnen und mit deinem Kalender importieren');break}
       downloadFile(name,t,'text/calendar');break}
@@ -1997,15 +2002,15 @@ document.addEventListener('input',ev=>{
   else if(t.id==='kfc'){s.kf=t.checked;updateSubmit()}
   else if(t.id==='spt'){s.spieltag=t.checked;updateSubmit()}
 });
-document.addEventListener('change',async ev=>{const t=ev.target;
+document.addEventListener('change',async ev=>{const t=ev.target,fid=t.id.replace(/cam$/,''); // Kamera- und Galerie-Feld gleich behandeln
   if(t.id==='pfile'&&S.sheet&&S.sheet.type==='editPlayer'){const s=S.sheet,f=t.files&&t.files[0];if(!f)return;keepPlayer();
     const b=await shrinkImage(f,400);if(!b||b.size>1048576){toast(b?'Das Foto ist zu groß (höchstens 1 MB)':'Das Foto konnte nicht gelesen werden');return}
     if(s.preview)URL.revokeObjectURL(s.preview);s.blob=b;s.preview=URL.createObjectURL(b);s.photoDel=false;renderSheet(false);return}
-  if(t.id==='fefile'&&S.sheet&&S.sheet.type==='fine'){const s=S.sheet,f=t.files&&t.files[0];if(!f)return;
+  if(fid==='fefile'&&S.sheet&&S.sheet.type==='fine'){const s=S.sheet,f=t.files&&t.files[0];if(!f)return;
     const b=await shrinkImage(f);if(!b){toast('Das Foto konnte nicht gelesen werden');return}if(s.preview)URL.revokeObjectURL(s.preview);s.blob=b;s.preview=URL.createObjectURL(b);const w=$('#fefoto');if(w)w.innerHTML=feFoto(s);return}
-  if(t.id==='anfile'&&S.sheet&&S.sheet.type==='anzNew'){const s=S.sheet,f=t.files&&t.files[0];if(!f)return;s.note=$('#ann')?.value||'';
+  if(fid==='anfile'&&S.sheet&&S.sheet.type==='anzNew'){const s=S.sheet,f=t.files&&t.files[0];if(!f)return;s.note=$('#ann')?.value||'';
     const b=await shrinkImage(f);if(!b){toast('Das Foto konnte nicht gelesen werden');return}if(s.preview)URL.revokeObjectURL(s.preview);s.blob=b;s.preview=URL.createObjectURL(b);renderSheet(false);return}
-  if(t.id==='rcfile'&&S.sheet&&S.sheet.type==='receipt'){const s=S.sheet,f=t.files&&t.files[0];if(!f)return;
+  if(fid==='rcfile'&&S.sheet&&S.sheet.type==='receipt'){const s=S.sheet,f=t.files&&t.files[0];if(!f)return;
     s.note=$('#rcn')?.value||'';s.amount=$('#rca')?.value||'';s.date=$('#rcd')?.value||today();
     const b=await shrinkImage(f);if(!b){toast('Das Foto konnte nicht gelesen werden');return}
     if(s.preview)URL.revokeObjectURL(s.preview);s.blob=b;s.preview=URL.createObjectURL(b);renderSheet(false);return}
